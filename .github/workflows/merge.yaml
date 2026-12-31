@@ -1,0 +1,50 @@
+name: Merge tested dependency updates
+on:
+  workflow_run:
+    workflows: ['CI - Test Features']
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      (startsWith(github.event.workflow_run.head_branch, 'automation/upstream-') ||
+       startsWith(github.event.workflow_run.head_branch, 'dependabot/'))
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: merge-tested-dependencies
+      cancel-in-progress: false
+    steps:
+      # Never check out or execute PR-controlled code in this privileged job.
+      - name: Verify identity, exact tested SHA and current base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list --base main --head "$HEAD_BRANCH" --state open --json number,headRefOid,author,isCrossRepository | jq -er --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" '
+            [.[] | select(.headRefOid == $sha and (.isCrossRepository | not))
+            | select(if ($branch | startswith("automation/upstream-")) then
+                (.author.login == "github-actions[bot]" or .author.login == "github-actions")
+              else (.author.login == "dependabot[bot]" or .author.login == "dependabot") end)]
+            | if length == 1 then .[0].number else empty end') || { echo "No matching trusted open PR."; exit 0; }
+          status=$(gh api "repos/$GH_REPO/compare/main...$HEAD_SHA" --jq .status)
+          if [[ "$status" != ahead ]]; then
+            echo 'Base changed; update the PR and rerun its tests before merging.'
+            gh pr update-branch "$pr"
+            gh workflow run test.yaml --ref "$HEAD_BRANCH"
+            exit 0
+          fi
+          gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA" --delete-branch
+          # GITHUB_TOKEN merges can suppress push events; explicitly dispatch
+          # the main workflow to retest the merge commit and publish from main.
+          gh workflow run test.yaml --ref main

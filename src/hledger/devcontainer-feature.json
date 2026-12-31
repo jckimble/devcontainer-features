@@ -1,9 +1,22 @@
 {
     "name": "hledger",
     "id": "hledger",
-    "version": "1.32.2",
+    "version": "2.0.0",
     "description": "Robust, intuitive plain text accounting",
-    "options": {},
+    "options": {
+        "version": {
+            "type": "string",
+            "default": "auto",
+            "description": "auto: pinned upstream on AMD64, distribution packages on ARM64; latest or exact upstream version (AMD64), apt, or apt-cli (without web).",
+            "proposals": [
+                "auto",
+                "latest",
+                "apt",
+                "apt-cli",
+                "2.0.4"
+            ]
+        }
+    },
     "installsAfter": [
         "ghcr.io/devcontainers/features/common-utils"
     ]

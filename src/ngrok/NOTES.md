@@ -1,0 +1,1 @@
+Uses the official signed ngrok APT repository for AMD64 and ARM64. `auto` requests the tested agent version in `upstream.json`; `stable` and `latest` use the current repository candidate. Exact versions require the vendor to retain the matching package. No account credentials or tunnels are configured by this feature.
