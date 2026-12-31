@@ -1,9 +1,17 @@
 {
   "apt": {
-    "image": "debian:trixie",
+    "image": "debian:bookworm",
     "features": {
       "hledger": {
         "version": "apt"
+      }
+    }
+  },
+  "apt-cli": {
+    "image": "debian:trixie",
+    "features": {
+      "hledger": {
+        "version": "apt-cli"
       }
     }
   }

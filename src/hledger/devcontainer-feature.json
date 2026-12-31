@@ -7,11 +7,12 @@
         "version": {
             "type": "string",
             "default": "auto",
-            "description": "auto: pinned upstream on AMD64, distribution packages on ARM64; latest (AMD64), apt, or exact upstream version (AMD64).",
+            "description": "auto: pinned upstream on AMD64, distribution packages on ARM64; latest or exact upstream version (AMD64), apt, or apt-cli (without web).",
             "proposals": [
                 "auto",
                 "latest",
                 "apt",
+                "apt-cli",
                 "2.0.4"
             ]
         }

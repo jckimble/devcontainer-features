@@ -4,7 +4,7 @@ Reusable tools for my development containers and Codespaces. Both features remai
 
 | Feature | Usage | Supported architecture |
 | --- | --- | --- |
-| [hledger](src/hledger/README.md) | `ghcr.io/jckimble/devcontainer-features/hledger:2` | AMD64 upstream binary; ARM64 distribution packages |
+| [hledger](src/hledger/README.md) | `ghcr.io/jckimble/devcontainer-features/hledger:2` | AMD64 upstream binary; ARM64 Bookworm/Ubuntu distribution packages; Trixie CLI/UI option |
 | [ngrok](src/ngrok/README.md) | `ghcr.io/jckimble/devcontainer-features/ngrok:3` | AMD64 and ARM64 |
 
 Each feature has a tested application pin in `upstream.json`, a separate semantic feature version, and documented installation options. Exact past versions remain subject to upstream artifact availability.

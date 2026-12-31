@@ -8,15 +8,23 @@ case "$arch" in
     amd64|arm64) ;;
     *) echo "Unsupported hledger architecture: $arch" >&2; exit 1 ;;
 esac
-if [ "$version" = apt ] || { [ "$arch" = arm64 ] && [ "$version" = auto ]; }; then
+if [ "$version" = apt ] || [ "$version" = apt-cli ] || { [ "$arch" = arm64 ] && [ "$version" = auto ]; }; then
     apt-get update
-    apt-get install -y --no-install-recommends hledger hledger-ui hledger-web
+    if [ "$version" = apt-cli ]; then
+        apt-get install -y --no-install-recommends hledger hledger-ui
+    else
+        if ! apt-cache show hledger-web >/dev/null 2>&1; then
+            echo "This distribution lacks hledger-web. Choose version=apt-cli for the CLI/UI or use Debian Bookworm/Ubuntu for all three binaries." >&2
+            exit 1
+        fi
+        apt-get install -y --no-install-recommends hledger hledger-ui hledger-web
+    fi
     rm -rf /var/lib/apt/lists/*
     hledger --version
     exit 0
 fi
 if [ "$arch" != amd64 ]; then
-    echo 'Upstream Linux releases have no ARM64 binary; use auto or apt.' >&2
+    echo 'Upstream Linux releases have no ARM64 binary; use auto, apt or apt-cli.' >&2
     exit 1
 fi
 apt-get update
