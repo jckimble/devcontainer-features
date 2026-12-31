@@ -1,0 +1,10 @@
+{
+  "stable": {
+    "image": "debian:trixie",
+    "features": {
+      "ngrok": {
+        "version": "stable"
+      }
+    }
+  }
+}

@@ -1,0 +1,58 @@
+name: Check upstream releases
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: upstream-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Discover stable upstream versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/hledgerorg/hledger/releases/latest > "$RUNNER_TEMP/hledger-release.json"
+          sudo sh src/ngrok/configure-repo.sh
+          candidate=$(apt-cache policy ngrok | awk '/Candidate:/ {print $2}')
+          test -n "$candidate" && test "$candidate" != '(none)'
+          python3 scripts/update_features.py --hledger-release "$RUNNER_TEMP/hledger-release.json" --ngrok-candidate "$candidate"
+          python3 scripts/generate-docs.py
+      - name: Open a tested update PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- src; then
+            echo 'All tracked applications are current.'
+            exit 0
+          fi
+          existing=$(gh pr list --base main --state open --limit 100 --json number,headRefName --jq '[.[] | select(.headRefName | startswith("automation/upstream-"))] | length')
+          if [ "$existing" -ne 0 ]; then
+            echo 'An upstream update PR is still open; leaving it intact for review.'
+            exit 0
+          fi
+          branch="automation/upstream-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add src
+          git commit -m 'chore: update upstream feature versions'
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title 'chore: update upstream feature versions' --body 'Automatically detected stable upstream releases. Full feature CI must pass before merge and publication.'
+          # GITHUB_TOKEN-created PR runs may require approval. Explicit dispatch
+          # runs the same read-only CI against this trusted, exact branch.
+          gh workflow run test.yaml --ref "$branch"

@@ -5,3 +5,7 @@ updates:
     open-pull-requests-limit: 10
     schedule:
       interval: "monthly"
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: "monthly"

@@ -1,0 +1,10 @@
+{
+  "apt": {
+    "image": "debian:trixie",
+    "features": {
+      "hledger": {
+        "version": "apt"
+      }
+    }
+  }
+}
