@@ -36,13 +36,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- src; then
-            echo 'All tracked applications are current.'
+          # Resume an existing trusted upstream PR even if a new release
+          # is not detected. Explicitly dispatch the main-only coordinator.
+          existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" --paginate \
+            -f state=open -f base=main | jq -rs --arg repo "$GITHUB_REPOSITORY" '
+              [.[][] | select(.state == "open" and .base.ref == "main"
+                and .base.repo.full_name == $repo and .head.repo.full_name == $repo
+                and (.head.ref | startswith("automation/upstream-"))
+                and .user.login == "github-actions[bot]" and .user.type == "Bot"
+                and .user.id == 41898282)] | length')
+          if [ "$existing" -ne 0 ]; then
+            echo 'An upstream update PR is still open; resuming its merge coordinator.'
+            gh workflow run merge.yaml --ref main
             exit 0
           fi
-          existing=$(gh pr list --base main --state open --limit 100 --json number,headRefName --jq '[.[] | select(.headRefName | startswith("automation/upstream-"))] | length')
-          if [ "$existing" -ne 0 ]; then
-            echo 'An upstream update PR is still open; leaving it intact for review.'
+          if git diff --quiet -- src; then
+            echo 'All tracked applications are current.'
             exit 0
           fi
           branch="automation/upstream-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -53,6 +62,6 @@ jobs:
           git commit -m 'chore: update upstream feature versions'
           git push origin "$branch"
           gh pr create --base main --head "$branch" --title 'chore: update upstream feature versions' --body 'Automatically detected stable upstream releases. Full feature CI must pass before merge and publication.'
-          # GITHUB_TOKEN-created PR runs may require approval. Explicit dispatch
-          # runs the same read-only CI against this trusted, exact branch.
-          gh workflow run test.yaml --ref "$branch"
+          # The trusted coordinator explicitly dispatches and waits for CI.
+          # Do not depend on a downstream workflow_run from GITHUB_TOKEN.
+          gh workflow run merge.yaml --ref main
