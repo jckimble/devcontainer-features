@@ -3,6 +3,7 @@ on:
   workflow_run:
     workflows: ['CI - Test Features']
     types: [completed]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,60 +13,30 @@ permissions:
 jobs:
   merge:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch') &&
-      (startsWith(github.event.workflow_run.head_branch, 'automation/upstream-') ||
-       startsWith(github.event.workflow_run.head_branch, 'dependabot/'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        ((github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.event == 'push') ||
+         ((github.event.workflow_run.event == 'pull_request' ||
+           github.event.workflow_run.event == 'workflow_dispatch') &&
+          (startsWith(github.event.workflow_run.head_branch, 'automation/upstream-') ||
+           startsWith(github.event.workflow_run.head_branch, 'dependabot/'))))))
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     concurrency:
       group: merge-tested-dependencies
       cancel-in-progress: false
     steps:
-      # Never check out or execute PR-controlled code in this privileged job.
-      - name: Verify identity, exact tested SHA and current base
+      # workflow_run and main-only dispatch use the trusted default-branch
+      # commit. Never check out or execute the dependency PR in this job.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify trusted PR, test exact head and merge
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: |
-          set -euo pipefail
-          # REST exposes the actual bot user, unlike gh pr list's GraphQL
-          # author (which can be represented as app/dependabot).
-          pr=$(gh api --method GET "repos/$GH_REPO/pulls" --paginate \
-            -f state=open -f base=main -f head="${GH_REPO%%/*}:$HEAD_BRANCH" | \
-            jq -rs --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" --arg repo "$GH_REPO" '
-              [.[][] | select(.state == "open" and .draft == false
-                and .base.ref == "main" and .base.repo.full_name == $repo
-                and .head.ref == $branch and .head.repo.full_name == $repo
-                and .head.sha == $sha and .user.type == "Bot")
-              | select(if ($branch | startswith("automation/upstream-")) then
-                  (.user.login == "github-actions[bot]" and .user.id == 41898282)
-                elif ($branch | startswith("dependabot/")) then
-                  (.user.login == "dependabot[bot]" and .user.id == 49699333)
-                else false end)]
-              | if length == 1 then .[0].number
-                elif length == 0 then empty else error("Ambiguous trusted PR") end')
-          if [[ -z "$pr" ]]; then
-            echo "No matching trusted open PR."
-            exit 0
-          fi
-          status=$(gh api "repos/$GH_REPO/compare/main...$HEAD_SHA" --jq .status)
-          if [[ "$status" != ahead ]]; then
-            echo 'Base changed; update the PR and rerun its tests before merging.'
-            gh pr update-branch "$pr"
-            gh workflow run test.yaml --ref "$HEAD_BRANCH"
-            exit 0
-          fi
-          # A green historical run is not evidence that the repository's
-          # actual devcontainer was tested. Require the job in this attempt.
-          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --paginate |
-            jq -es '[.[].jobs[] | select(.name == "test-devcontainer")] |
-              length == 1 and .[0].conclusion == "success"' >/dev/null
-          gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA" --delete-branch
-          # GITHUB_TOKEN merges can suppress push events; explicitly dispatch
-          # the main workflow to retest the merge commit and publish from main.
-          gh workflow run test.yaml --ref main
+        run: python3 scripts/merge_updates.py
