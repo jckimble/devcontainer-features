@@ -1,7 +1,7 @@
 {
     "name": "Ngrok",
     "id": "ngrok",
-    "version": "3.2.0",
+    "version": "3.2.1",
     "description": "A tunneling, reverse proxy for developing and understanding networked, HTTP services",
     "options": {
         "version": {
@@ -12,7 +12,7 @@
                 "auto",
                 "stable",
                 "latest",
-                "3.39.16"
+                "3.39.17"
             ]
         }
     },
